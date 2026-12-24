@@ -983,7 +983,7 @@ final nonisolated class LLMClient: @unchecked Sendable {
 
         return Response(
             thinking: thinking.isEmpty ? nil : thinking,
-            content: cleanedContent.isEmpty ? rawContent.trimmingCharacters(in: .whitespacesAndNewlines) : cleanedContent,
+            content: cleanedContent,
             toolCalls: parsedToolCalls
         )
     }
@@ -1023,7 +1023,7 @@ final nonisolated class LLMClient: @unchecked Sendable {
 
         return Response(
             thinking: finalThinking.isEmpty ? nil : finalThinking,
-            content: cleanedContent.isEmpty ? rawContent : cleanedContent,
+            content: cleanedContent,
             toolCalls: parsedToolCalls
         )
     }

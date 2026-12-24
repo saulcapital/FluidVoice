@@ -149,6 +149,9 @@ final class RewriteModeService: ObservableObject {
 
         do {
             let response = try await callLLM(messages: conversationHistory, isWriteMode: isWriteMode, instruction: prompt)
+            guard !response.isEmpty else {
+                throw AIProcessingError.emptyResponse
+            }
             self.conversationHistory.append(Message(role: .assistant, content: response))
             self.rewrittenText = response
             self.isProcessing = false
