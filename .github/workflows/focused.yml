@@ -1,19 +1,32 @@
 name: Focused
 on:
   push:
-    branches: [ "ci/*-focused" ]
+    branches: [ "ci/run-focused" ]
+permissions:
+  contents: write
 jobs:
   test:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [ all-fixes, tests-only ]
     steps:
-    - uses: actions/checkout@v4
-    - run: ls -d /Applications/Xcode*.app; sudo xcode-select -s "$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1)"; xcodebuild -version; xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+    - env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        sudo xcode-select -s "$(ls -d /Applications/Xcode_2*.app | sort -V | tail -1)"
+        id=$(gh api repos/$GITHUB_REPOSITORY/releases --jq '.[]|select(.name|startswith("CI artifacts")).assets[]|select(.name=="${{ matrix.variant }}.tgz").id')
+        gh api -H "Accept: application/octet-stream" repos/$GITHUB_REPOSITORY/releases/assets/$id > p.tgz
+        tar xzf p.tgz; sw_vers; ls Products Products/Debug | head -40
     - run: |
-        set -o pipefail
-        xcodebuild test -project Fluid.xcodeproj -scheme Fluid -destination "platform=macOS,arch=arm64" -derivedDataPath build/dd CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO EXCLUDED_SOURCE_FILE_NAMES='*.metal' \
+        run=$(ls $PWD/Products/*.xctestrun)
+        xcodebuild test-without-building -xctestrun "$run" -destination "platform=macOS,arch=arm64" \
           -only-testing:FluidDictationIntegrationTests/MeetingAudioChunkSinkTests \
+          -only-testing:FluidDictationIntegrationTests/MeetingAudioChunkLedgerTests \
           -only-testing:FluidDictationIntegrationTests/LLMClientStreamingTests \
           -only-testing:FluidDictationIntegrationTests/LLMClientRequestBodyTests \
           -only-testing:FluidDictationIntegrationTests/CustomDictionaryManualEntryTests \
-          -only-testing:FluidDictationIntegrationTests/AudioRouteRecoveryIntegrationTests 2>&1 | tee log.txt | grep -E "error:|Test Case.*(failed|FailedChunk|NonStreaming|LocalAPI|CancelledDictation)|Executed|\*\* TEST"
+          -only-testing:FluidDictationIntegrationTests/AudioRouteRecoveryIntegrationTests 2>&1 | tee log.txt | grep -vE "^\[[0-9:.]+\]" | tail -400
+        grep -q "TEST EXECUTE SUCCEEDED" log.txt
