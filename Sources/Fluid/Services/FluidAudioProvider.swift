@@ -730,6 +730,10 @@ final class FluidAudioProvider: TranscriptionProvider, IncrementalStreamingPrevi
         self.resetIncrementalSession()
     }
 
+    func cancelStreamingSession() async {
+        self.resetStreamingPreviewCache()
+    }
+
     func transcribeStreaming(_ samples: [Float]) async throws -> ASRTranscriptionResult {
         guard let fullPreviewManager = self.streamingAsrManager else {
             throw NSError(

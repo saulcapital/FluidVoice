@@ -4570,9 +4570,7 @@ final class ASRService: ObservableObject {
         }
 
         // NOW it's safe to clear the buffer
-        if #available(macOS 15.0, *), let cohereV2 = self.transcriptionProvider as? CohereV2Provider {
-            await cohereV2.cancelStreamingSession()
-        }
+        await self.transcriptionProvider.cancelStreamingSession()
         self.audioBuffer.clear()
         self.streamingWorkState.endSession(stoppingSessionID)
         self.recordingBufferHandoffGate.complete(bufferHandoffToken)

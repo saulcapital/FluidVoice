@@ -167,6 +167,10 @@ protocol TranscriptionProvider {
     /// Providers can use higher-quality passes (e.g., vocabulary rescoring) here.
     func transcribeFinal(_ samples: [Float]) async throws -> ASRTranscriptionResult
 
+    /// Discard any streaming state left by a recording that will not be finalised,
+    /// so it cannot leak into the next transcription on this instance.
+    func cancelStreamingSession() async
+
     /// Transcribe audio captured while training dictionary replacements.
     /// Providers can bypass final-output transforms that would distort the saved phrase.
     func transcribeDictionaryTraining(_ samples: [Float]) async throws -> ASRTranscriptionResult
@@ -208,6 +212,8 @@ protocol IncrementalStreamingPreviewProvider: TranscriptionProvider {
 
 /// Default implementation for optional methods
 extension TranscriptionProvider {
+    func cancelStreamingSession() async {}
+
     func modelsExistOnDisk() -> Bool {
         return false
     }
