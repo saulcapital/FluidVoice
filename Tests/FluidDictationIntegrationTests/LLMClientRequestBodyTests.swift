@@ -758,6 +758,48 @@ final class LLMClientStreamingTests: XCTestCase {
         XCTAssertFalse(probe.sawMainThread)
     }
 
+    func testNonStreamingReplyWithNoVisibleTextHasEmptyContent() async throws {
+        let client = self.makeClient()
+        let expectations = [("space", ""), ("think-only", ""), ("think-answer", "Hi")]
+
+        for endpoint in ["v1", "v1/responses"] {
+            for (reply, expected) in expectations {
+                var config = LLMClient.Config(
+                    messages: [["role": "user", "content": "Clean this up"]],
+                    model: "qwen-thinking",
+                    baseURL: "https://issue-445.test/reply-\(reply)/\(endpoint)",
+                    apiKey: "",
+                    streaming: false
+                )
+                config.maxRetries = 1
+                config.timeoutSeconds = 5
+
+                let response = try await client.call(config)
+
+                XCTAssertEqual(response.content, expected, "\(reply) via \(endpoint)")
+            }
+        }
+    }
+
+    func testNonStreamingToolCallWithEmptyContentKeepsToolCall() async throws {
+        let client = self.makeClient()
+        var config = LLMClient.Config(
+            messages: [["role": "user", "content": "Show the working directory"]],
+            model: "qwen-thinking",
+            baseURL: "https://issue-445.test/reply-tool/v1",
+            apiKey: "",
+            streaming: false
+        )
+        config.maxRetries = 1
+        config.timeoutSeconds = 5
+
+        let response = try await client.call(config)
+
+        XCTAssertEqual(response.content, "")
+        XCTAssertEqual(response.toolCalls.first?.id, "call_reply")
+        XCTAssertEqual(response.toolCalls.first?.getString("command"), "pwd")
+    }
+
     private func makeClient() -> LLMClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [Issue445StreamURLProtocol.self]
@@ -846,7 +888,9 @@ private class Issue445StreamURLProtocol: URLProtocol {
             return
         }
 
-        let fixture = if url.path.contains("orphan-close") {
+        let fixture = if url.path.contains("reply-") {
+            Self.nonStreamingFixture(for: url.path)
+        } else if url.path.contains("orphan-close") {
             Self.orphanCloseFixture
         } else if url.path.contains("mixed-close") {
             Self.mixedCloseFixture
@@ -862,6 +906,23 @@ private class Issue445StreamURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+
+    private static func nonStreamingFixture(for path: String) -> String {
+        if path.contains("reply-tool") {
+            return #"{"choices":[{"message":{"content":"","tool_calls":[{"id":"call_reply","type":"function","function":{"name":"run_terminal","arguments":"{\"command\":\"pwd\"}"}}]}}]}"#
+        }
+        let content = if path.contains("reply-space") {
+            " "
+        } else if path.contains("reply-think-only") {
+            "<think>x</think>"
+        } else {
+            "<think>x</think>Hi"
+        }
+        if path.hasSuffix("/responses") {
+            return #"{"output":[{"type":"message","content":[{"type":"output_text","text":"\#(content)"}]}]}"#
+        }
+        return #"{"choices":[{"message":{"content":"\#(content)"}}]}"#
+    }
 }
 
 extension LLMClientRequestBodyTests {
