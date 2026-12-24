@@ -6,12 +6,13 @@ permissions:
   contents: write
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        variant: [ all-fixes, tests-only ]
+        variant: [ all-fixes ]
+        os: [ macos-15, macos-26 ]
     steps:
     - env:
         GH_TOKEN: ${{ github.token }}
@@ -28,5 +29,5 @@ jobs:
           -only-testing:FluidDictationIntegrationTests/LLMClientStreamingTests \
           -only-testing:FluidDictationIntegrationTests/LLMClientRequestBodyTests \
           -only-testing:FluidDictationIntegrationTests/CustomDictionaryManualEntryTests \
-          -only-testing:FluidDictationIntegrationTests/AudioRouteRecoveryIntegrationTests 2>&1 | tee log.txt | grep -vE "^\[[0-9:.]+\]" | tail -400
+          -only-testing:FluidDictationIntegrationTests/AudioRouteRecoveryIntegrationTests 2>&1 | tee log.txt | grep -vE "^\[[0-9:.]+\]" | tail -4000
         grep -q "TEST EXECUTE SUCCEEDED" log.txt
