@@ -287,6 +287,11 @@ final class NemotronProvider: TranscriptionProvider {
         return try await self.transcribeBatched(samples)
     }
 
+    func cancelStreamingSession() async {
+        await self.manager?.reset()
+        self.streamedSampleCount = 0
+    }
+
     func transcribeFile(at fileURL: URL) async throws -> ASRTranscriptionResult {
         guard self.manager != nil else {
             throw Self.makeError("Nemotron provider is not ready.")
