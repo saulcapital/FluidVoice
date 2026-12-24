@@ -876,6 +876,20 @@ final class AudioRouteRecoveryIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testCancelledDictationStreamDoesNotReachTheNextFileTranscription() async throws {
+        try await withASRRecoveryFixture(queryDelay: 0) { fixture in
+            let provider = StreamingPrefixProvider()
+            fixture.service.modelProvidersForTesting[SettingsStore.shared.selectedSpeechModel] = provider
+            _ = try await provider.transcribeStreaming([1])
+
+            await fixture.service.stopWithoutTranscription()
+
+            let result = try await fixture.service.fileTranscriptionProvider.transcribe([2, 3])
+            XCTAssertEqual(result.text, "2.0 3.0")
+        }
+    }
+
+    @MainActor
     func testSpellingTrainingStartsWithPronunciationOffAndKeepsSettings() async throws {
         UserDefaults.standard.set(false, forKey: "DictionarySharedFeatureMatcherEnabled")
         try await withASRRecoveryFixture(queryDelay: 0) { fixture in
@@ -1366,6 +1380,34 @@ final class AudioRouteRecoveryIntegrationTests: XCTestCase {
             XCTAssertTrue(fixture.service.audioRouteRecoveryStateForTesting.acceptingPCM)
             fixture.assertSessionPreserved()
         }
+    }
+}
+
+/// Like the incremental providers, only consumes samples past what the open stream already holds.
+@MainActor
+private final class StreamingPrefixProvider: TranscriptionProvider {
+    nonisolated deinit {}
+
+    let name = "Streaming prefix"
+    let isAvailable = true
+    let isReady = true
+    private var streamed: [Float] = []
+
+    func prepare(progressHandler: ((ModelPreparationProgress) -> Void)?) async throws {}
+
+    func transcribeStreaming(_ samples: [Float]) async throws -> ASRTranscriptionResult {
+        self.streamed += samples.dropFirst(self.streamed.count)
+        return ASRTranscriptionResult(text: self.streamed.map { "\($0)" }.joined(separator: " "))
+    }
+
+    func transcribe(_ samples: [Float]) async throws -> ASRTranscriptionResult {
+        let result = try await self.transcribeStreaming(samples)
+        self.streamed = []
+        return result
+    }
+
+    func cancelStreamingSession() async {
+        self.streamed = []
     }
 }
 
