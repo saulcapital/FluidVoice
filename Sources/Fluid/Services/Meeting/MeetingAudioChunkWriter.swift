@@ -572,7 +572,6 @@ final nonisolated class MeetingAudioChunkWriter: @unchecked Sendable {
 
         let channelCount = Int(asbd.mChannelsPerFrame)
         let sequence = self.nextChunkSequence
-        self.nextChunkSequence += 1
         let stem = String(format: "%06d", sequence)
         let format = MeetingAudioFormat(
             codec: "lpcm-f32",
@@ -616,6 +615,8 @@ final nonisolated class MeetingAudioChunkWriter: @unchecked Sendable {
             sink.cancel()
             throw error
         }
+        // Consumed only once the chunk exists: saved sessions reject gaps in the sequence.
+        self.nextChunkSequence += 1
         self.track.format = format
         self.activeChunk = ActiveChunk(
             id: id,
