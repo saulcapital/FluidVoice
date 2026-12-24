@@ -136,21 +136,32 @@ struct DictionaryAPIController: LocalAPIRouteHandler {
             var stored = payload.mode == .replace ? [] : SettingsStore.shared.customDictionaryEntries
             var incomingEntries: [SettingsStore.CustomDictionaryEntry] = []
             for entry in incoming {
-                let normalized = Self.storeEntry(from: entry)
+                var normalized = Self.storeEntry(from: entry)
                 guard !normalized.triggers.isEmpty,
                       !SettingsStore.CustomDictionaryEntry.sanitizedReplacement(normalized.replacement).isEmpty
                 else {
                     continue
                 }
 
-                stored.removeAll { existing in
+                func isSuperseded(_ existing: SettingsStore.CustomDictionaryEntry) -> Bool {
                     if let id = entry.id, existing.id == id { return true }
                     return existing.caseSensitive == normalized.caseSensitive && (existing.caseSensitive ? existing.replacement == normalized.replacement : existing.replacement.caseInsensitiveCompare(normalized.replacement) == .orderedSame)
                 }
-                incomingEntries.removeAll { existing in
-                    if let id = entry.id, existing.id == id { return true }
-                    return existing.caseSensitive == normalized.caseSensitive && (existing.caseSensitive ? existing.replacement == normalized.replacement : existing.replacement.caseInsensitiveCompare(normalized.replacement) == .orderedSame)
+
+                // Appending without an id adds triggers to the saved word; its id keys the voice profile.
+                if payload.mode == .append, entry.id == nil {
+                    let matches = stored.filter(isSuperseded) + incomingEntries.filter(isSuperseded)
+                    if let match = matches.first {
+                        var seen = Set<String>()
+                        let triggers = (matches.flatMap(\.triggers) + normalized.triggers).filter {
+                            seen.insert(SettingsStore.CustomDictionaryEntry.triggerKey($0, caseSensitive: normalized.caseSensitive)).inserted
+                        }
+                        normalized = SettingsStore.CustomDictionaryEntry(id: match.id, triggers: triggers, replacement: match.replacement, caseSensitive: match.caseSensitive)
+                    }
                 }
+
+                stored.removeAll(where: isSuperseded)
+                incomingEntries.removeAll(where: isSuperseded)
                 incomingEntries.append(normalized)
             }
 

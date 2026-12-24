@@ -1072,6 +1072,36 @@ final class CustomDictionaryManualEntryTests: XCTestCase {
         }
     }
 
+    func testLocalAPIAppendAddsTriggersToTheSavedWordUnlessAnIdOrReplaceModeIsGiven() async throws {
+        try await self.withRestoredDictionaryAsync {
+            let saved = SettingsStore.CustomDictionaryEntry(triggers: ["fluid voice", "fluid boys"], replacement: "FluidVoice")
+            SettingsStore.shared.customDictionaryEntries = [saved]
+            let controller = DictionaryAPIController()
+            func post(_ body: [String: Any]) async throws {
+                let payload = try JSONSerialization.data(withJSONObject: body)
+                let response = await controller.handle(.init(method: "POST", path: "/v1/dictionary/replacements", query: [:], headers: [:], body: payload))
+                XCTAssertEqual(response.status, 200)
+            }
+
+            try await post(["triggers": ["fluid void"], "replacement": "FluidVoice"])
+            let appended = SettingsStore.CustomDictionaryEntry(id: saved.id, triggers: ["fluid voice", "fluid boys", "fluid void"], replacement: "FluidVoice")
+            XCTAssertEqual(SettingsStore.shared.customDictionaryEntries, [appended])
+
+            try await post(["entries": [
+                ["triggers": ["FLUID VOICE", "fluid vice"], "replacement": "fluidvoice"],
+                ["triggers": ["fluid voys", "Fluid Vice"], "replacement": "FluidVoice"],
+            ]])
+            let merged = SettingsStore.CustomDictionaryEntry(id: saved.id, triggers: appended.triggers + ["fluid vice", "fluid voys"], replacement: "FluidVoice")
+            XCTAssertEqual(SettingsStore.shared.customDictionaryEntries, [merged])
+
+            try await post(["entries": [["id": saved.id.uuidString, "triggers": ["only this"], "replacement": "FluidVoice"]]])
+            XCTAssertEqual(SettingsStore.shared.customDictionaryEntries, [.init(id: saved.id, triggers: ["only this"], replacement: "FluidVoice")])
+
+            try await post(["mode": "replace", "entries": [["triggers": ["fresh"], "replacement": "FluidVoice"]]])
+            XCTAssertEqual(SettingsStore.shared.customDictionaryEntries.map(\.triggers), [["fresh"]])
+        }
+    }
+
     func testMatchedInitialCasePreferenceSurvivesSmartCapsWithoutChangingUnmatchedAm() {
         let caps = SettingsStore.shared.contextAwareCapitalizationEnabled
         let spacing = SettingsStore.shared.continuousDictationSpacingEnabled
